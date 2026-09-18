@@ -54,5 +54,6 @@ app.use(PrimeVue, {
       cssLayer: false,
     },
   },
+  license: import.meta.env.VITE_PRIMEUI_LICENSE_KEY,
 })
 app.mount('#app')

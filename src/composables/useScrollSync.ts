@@ -4,6 +4,8 @@ import { EditorView } from '@codemirror/view'
 export function useScrollSync(
   editorView: Ref<EditorView | null>,
   previewContainer: Ref<HTMLElement | null>,
+  milkdownContainer: Ref<HTMLElement | null>,
+  editorMode: Ref<'raw' | 'milkdown'>,
 ) {
   const syncDriver = ref<'editor' | 'preview' | null>(null)
   let editorScrollCleanup: (() => void) | null = null
@@ -15,8 +17,10 @@ export function useScrollSync(
   let previewScrollRaf: number | null = null
 
   let programmaticEditorScroll = false
+  let programmaticMilkdownScroll = false
   let programmaticPreviewScroll = false
   let programmaticEditorScrollTimer: ReturnType<typeof setTimeout> | null = null
+  let programmaticMilkdownScrollTimer: ReturnType<typeof setTimeout> | null = null
   let programmaticPreviewScrollTimer: ReturnType<typeof setTimeout> | null = null
 
   function markProgrammaticEditorScroll() {
@@ -25,6 +29,15 @@ export function useScrollSync(
     programmaticEditorScrollTimer = setTimeout(() => {
       programmaticEditorScroll = false
       programmaticEditorScrollTimer = null
+    }, 50)
+  }
+
+  function markProgrammaticMilkdownScroll() {
+    programmaticMilkdownScroll = true
+    if (programmaticMilkdownScrollTimer !== null) clearTimeout(programmaticMilkdownScrollTimer)
+    programmaticMilkdownScrollTimer = setTimeout(() => {
+      programmaticMilkdownScroll = false
+      programmaticMilkdownScrollTimer = null
     }, 50)
   }
 
@@ -211,6 +224,19 @@ export function useScrollSync(
     setPreviewScrollTop(targetCenter - previewContainer.value.clientHeight / 2)
   }
 
+  function onMilkdownScroll() {
+    if (syncDriver.value === 'preview' || programmaticMilkdownScroll) return
+    const source = milkdownContainer.value
+    const preview = previewContainer.value
+    if (!source || !preview) return
+
+    syncDriver.value = 'editor'
+    const sourceMax = source.scrollHeight - source.clientHeight
+    const previewMax = preview.scrollHeight - preview.clientHeight
+    const progress = sourceMax > 0 ? source.scrollTop / sourceMax : 0
+    setPreviewScrollTop(progress * Math.max(0, previewMax))
+  }
+
   function onPreviewScroll() {
     if (syncDriver.value === 'editor') {
       // Programmatic scroll from animation — don't cancel, let it continue
@@ -222,7 +248,7 @@ export function useScrollSync(
     if (programmaticPreviewScroll) return
     syncDriver.value = 'preview'
 
-    if (!editorView.value || !previewContainer.value) {
+    if (!previewContainer.value || (editorMode.value === 'raw' && !editorView.value) || (editorMode.value === 'milkdown' && !milkdownContainer.value)) {
       setTimeout(() => {
         syncDriver.value = null
       }, 100)
@@ -233,6 +259,19 @@ export function useScrollSync(
     const previewScrollTop = container.scrollTop
     const previewHeight = container.clientHeight
     const previewScrollHeight = container.scrollHeight
+
+    if (editorMode.value === 'milkdown') {
+      const target = milkdownContainer.value!
+      const previewMax = previewScrollHeight - previewHeight
+      const targetMax = target.scrollHeight - target.clientHeight
+      const progress = previewMax > 0 ? previewScrollTop / previewMax : 0
+      markProgrammaticMilkdownScroll()
+      target.scrollTop = progress * Math.max(0, targetMax)
+      setTimeout(() => {
+        syncDriver.value = null
+      }, 100)
+      return
+    }
 
     const previewCenterY = previewScrollTop + previewHeight / 2
     const mapped = getMappedElements(container)
@@ -292,11 +331,18 @@ export function useScrollSync(
     editorScrollCleanup?.()
     previewScrollCleanup?.()
 
-    if (editorView.value) {
+    if (editorMode.value === 'raw' && editorView.value) {
       const scrollDOM = editorView.value.scrollDOM
       scrollDOM.addEventListener('scroll', onEditorScroll, { passive: true })
       editorScrollCleanup = () =>
         scrollDOM.removeEventListener('scroll', onEditorScroll)
+    }
+
+    if (editorMode.value === 'milkdown' && milkdownContainer.value) {
+      const scrollDOM = milkdownContainer.value
+      scrollDOM.addEventListener('scroll', onMilkdownScroll, { passive: true })
+      editorScrollCleanup = () =>
+        scrollDOM.removeEventListener('scroll', onMilkdownScroll)
     }
 
     if (previewContainer.value) {
@@ -327,7 +373,7 @@ export function useScrollSync(
     }
   }
 
-  watch([editorView, previewContainer], () => {
+  watch([editorView, previewContainer, milkdownContainer, editorMode], () => {
     bindListeners()
   })
 
@@ -341,6 +387,16 @@ export function useScrollSync(
 
     if (sourceLine) {
       const line = parseInt(sourceLine, 10)
+      if (editorMode.value === 'milkdown' && milkdownContainer.value) {
+        const totalLines = editorView.value.state.doc.lines
+        const progress = totalLines > 1 ? (line - 1) / (totalLines - 1) : 0
+        const target = milkdownContainer.value
+        const maxScroll = target.scrollHeight - target.clientHeight
+        markProgrammaticMilkdownScroll()
+        target.scrollTop = progress * Math.max(0, maxScroll)
+        target.querySelector<HTMLElement>('.ProseMirror')?.focus()
+        return
+      }
       const linePos = editorView.value.state.doc.line(line).from
       const editor = editorView.value
       editor.dispatch({ selection: { anchor: linePos }})

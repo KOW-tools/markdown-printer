@@ -1,13 +1,24 @@
 <template>
   <div
     class="editor-pane"
-    @contextmenu.prevent="handleContextMenu"
+    @contextmenu="handleContextMenu"
     @dragover.prevent="onDragOver"
     @dragleave.prevent="dragActive = false"
     @drop.prevent="onDrop"
     :class="{ 'drag-active': dragActive }"
   >
-    <div ref="editorContainer" class="editor-container"></div>
+    <div v-show="editorMode === 'raw'" ref="editorContainer" class="editor-container"></div>
+    <div v-if="editorMode === 'milkdown'" ref="milkdownContainer" class="milkdown-container">
+      <MilkdownProvider>
+        <MilkdownEditor
+          :key="milkdownKey"
+          :model-value="modelValue"
+          @update:model-value="onMilkdownUpdate"
+          @editor-ready="onMilkdownReady"
+          :on-gallery-request="openGalleryDialog"
+        />
+      </MilkdownProvider>
+    </div>
     <ContextMenu
       ref="contextMenuRef"
       :selected-text="contextMenuText"
@@ -20,16 +31,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
+import { editorViewCtx } from '@milkdown/kit/core'
+import { MilkdownProvider } from '@milkdown/vue'
 import { useEditor } from '../composables/useEditor'
 import { useImages } from '../composables/useImages'
 import ContextMenu from './ContextMenu.vue'
 import Gallery from './Gallery.vue'
+import MilkdownEditor from './MilkdownEditor.vue'
 
 const props = defineProps<{
   modelValue: string
   softWrap: boolean
   tabId: string | null
+  editorMode: 'raw' | 'milkdown'
 }>()
 
 const emit = defineEmits<{
@@ -39,6 +54,10 @@ const emit = defineEmits<{
 }>()
 
 const editorContainer = ref<HTMLElement | null>(null)
+const milkdownContainer = ref<HTMLElement | null>(null)
+const milkdownEditor = shallowRef<any>(null)
+const milkdownValue = ref('')
+const milkdownKey = ref(0)
 const tabIdRef = ref(props.tabId)
 
 const { editorView, content, selectedText, undo, redo, insertText, scrollToLine, focus, setSoftWrap } = useEditor(
@@ -50,6 +69,16 @@ const { editorView, content, selectedText, undo, redo, insertText, scrollToLine,
 )
 
 const { uploadImage } = useImages()
+
+function onMilkdownUpdate(value: string) {
+  milkdownValue.value = value
+  content.value = value
+  emit('update:modelValue', value)
+}
+
+function onMilkdownReady(editor: any) {
+  milkdownEditor.value = editor
+}
 
 watch(selectedText, (val) => {
   emit('update:selectedText', val)
@@ -68,6 +97,9 @@ watch(() => props.modelValue, (newVal) => {
     editorView.value.dispatch({
       changes: { from: 0, to: editorView.value.state.doc.length, insert: newVal },
     })
+  }
+  if (props.editorMode === 'milkdown' && milkdownEditor.value && newVal !== milkdownValue.value) {
+    milkdownKey.value += 1
   }
 })
 
@@ -119,8 +151,12 @@ async function onDrop(e: DragEvent) {
     if (!file.type.startsWith('image/')) continue
     const saved = await uploadImage(file)
     if (saved) {
-      const insertText = `![${saved.name}](./${encodeURIComponent(saved.name)})`
-      handleContextAction('paste', insertText)
+      if (props.editorMode === 'milkdown') {
+        insertMilkdownImage(saved.name)
+      } else {
+        const insertText = `![${saved.name}](./${encodeURIComponent(saved.name)})`
+        handleContextAction('paste', insertText)
+      }
     }
   }
 }
@@ -131,7 +167,32 @@ function openGalleryDialog() {
   showGallery.value = true
 }
 
+function insertMilkdownImage(filename: string) {
+  const crepe = milkdownEditor.value
+  if (!crepe) return
+  const selected = `./${encodeURIComponent(filename)}`
+  crepe.editor.action((ctx: any) => {
+    const view = ctx.get(editorViewCtx)
+    const { state } = view
+    const imageType = state.schema.nodes['image-block']
+    if (!imageType) return
+    const selectedNode = state.selection.$from.nodeAfter
+    if (selectedNode?.type === imageType) {
+      view.dispatch(state.tr.setNodeAttribute(state.selection.$from.pos, 'src', selected))
+    } else {
+      const node = imageType.create({ src: selected, caption: '', ratio: 1 })
+      view.dispatch(state.tr.replaceSelectionWith(node))
+    }
+    view.focus()
+  })
+}
+
 function onGallerySelect(filename: string) {
+  if (props.editorMode === 'milkdown' && milkdownEditor.value) {
+    insertMilkdownImage(filename)
+    showGallery.value = false
+    return
+  }
   const insertText = `![${filename}](./${encodeURIComponent(filename)})`
   handleContextAction('paste', insertText)
 }
@@ -200,7 +261,10 @@ function detectActiveFormats(
 }
 
 function handleContextMenu(e: MouseEvent) {
-  if (!editorView.value) return
+  // The custom markdown formatting menu is for CodeMirror only. Crepe owns
+  // its editor surface and must receive the native context-menu event.
+  if (props.editorMode !== 'raw' || !editorView.value) return
+  e.preventDefault()
   showContextMenu(e)
 }
 
@@ -643,6 +707,8 @@ defineExpose({
   focus,
   editorView,
   selectedText,
+  milkdownEditor,
+  milkdownContainer,
 })
 
 // Emit editor view when ready
@@ -663,8 +729,28 @@ setTimeout(() => {
   height: 100%;
 }
 
+.milkdown-container {
+  height: 100%;
+  overflow: auto;
+}
+
 .editor-container :deep(.cm-editor) {
   height: 100%;
+}
+
+.editor-pane :deep([data-milkdown-root]) {
+  min-height: 100%;
+}
+
+.editor-pane :deep(.milkdown) {
+  min-height: 100%;
+  outline: none;
+  font-family: inherit;
+  line-height: 1.6;
+}
+
+.editor-pane :deep(.editor) {
+  outline: none;
 }
 
 .editor-pane.drag-active {

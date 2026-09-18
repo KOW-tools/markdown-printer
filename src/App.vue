@@ -26,6 +26,7 @@
         :rendered-html="renderedHtml"
         :is-generating="isGenerating"
         :view-mode="settings.viewMode"
+        :editor-mode="editorMode"
         @update:pageSize="settings.pageSize = $event"
         @update:font="settings.font = $event"
         @update:rtl="settings.rtl = $event"
@@ -33,6 +34,7 @@
         @update:margin="settings.margin = $event"
         @update:orientation="settings.orientation = $event"
         @update:contentScale="settings.contentScale = $event"
+        @update:editorMode="editorMode = $event"
         @undo="editorRef?.undo()"
         @redo="editorRef?.redo()"
         @insert-page-break="insertPageBreak"
@@ -54,6 +56,7 @@
             v-model="editorContent"
             :soft-wrap="settings.softWrap"
             :tab-id="activeTabId"
+            :editor-mode="editorMode"
             class="editor-section"
             :class="{ 'full-width': settings.viewMode !== 'split' }"
             @editor-ready="onEditorReady"
@@ -144,6 +147,7 @@ const showAiSettings = ref(false)
 const llmEnabled = ref(false)
 const llmConnected = ref(false)
 const llmModel = ref('')
+const editorMode = ref<'raw' | 'milkdown'>('raw')
 
 const isNewTab = computed(() => {
   if (!activeTabId.value) return false
@@ -251,6 +255,8 @@ const selectedText = ref('')
 const { onPreviewClick } = useScrollSync(
   computed(() => editorRef.value?.editorView || null),
   computed(() => previewRef.value?.container || null),
+  computed(() => editorRef.value?.milkdownContainer || null),
+  editorMode,
 )
 
 // PDF download

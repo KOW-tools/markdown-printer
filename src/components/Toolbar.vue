@@ -9,6 +9,11 @@
           <Redo2 :size="16" />
         </Button>
         <span class="separator"></span>
+        <Button severity="info" text size="small" @click="$emit('update:editorMode', editorMode === 'raw' ? 'milkdown' : 'raw')" :title="editorMode === 'raw' ? 'Switch to Milkdown editor' : 'Switch to raw editor'">
+          <FilePenLine v-if="editorMode === 'raw'" :size="16" />
+          <Code2 v-else :size="16" />
+        </Button>
+        <span class="separator"></span>
         <Button severity="info" text size="small" @click="$emit('insert-page-break')" title="Insert page break">
           <StickyNotePlus :size="16" />
         </Button>
@@ -124,7 +129,7 @@ import Button from 'primevue/button'
 import Slider from 'primevue/slider'
 import type { MarginConfig, ViewMode } from '../utils/types'
 import { PAGE_SIZES, getContentScaleRange } from '../utils/constants'
-import { Undo2, Redo2, TextAlignStart, TextAlignEnd, RectangleVertical, RectangleHorizontal, StickyNotePlus, WrapText, Plus, Minus, RotateCcw } from '@lucide/vue'
+import { Undo2, Redo2, TextAlignStart, TextAlignEnd, RectangleVertical, RectangleHorizontal, StickyNotePlus, WrapText, Plus, Minus, RotateCcw, FilePenLine, Code2 } from '@lucide/vue'
 import MarginPicker from './MarginPicker.vue'
 import PageSizeSelector from './PageSizeSelector.vue'
 import FontPicker from './FontPicker.vue'
@@ -142,6 +147,7 @@ const props = defineProps<{
   orientation: 'portrait' | 'landscape'
   contentScale: number
   viewMode: ViewMode
+  editorMode: 'raw' | 'milkdown'
 }>()
 
 const emit = defineEmits<{
@@ -154,6 +160,7 @@ const emit = defineEmits<{
   'update:contentScale': [value: number]
   'undo': []
   'redo': []
+  'update:editorMode': [value: 'raw' | 'milkdown']
   'insert-page-break': []
   'download-pdf': []
 }>()
