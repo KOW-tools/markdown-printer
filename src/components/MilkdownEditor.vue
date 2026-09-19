@@ -46,8 +46,122 @@ const githubAlertPlugin = $prose(() => new Plugin({
   },
 }))
 
+const pageBreakPlugin = $prose(() => new Plugin({
+  key: new PluginKey('PAGE_BREAK_DECORATION'),
+  props: {
+    decorations: (state) => {
+      const decorations: Decoration[] = []
+      state.doc.descendants((node, pos) => {
+        if (!node.isText) return
+        const text = node.text || ''
+        // Look for the page break HTML pattern
+        const pageBreakRegex = /<div\s+style="page-break-(?:after|before):\s*always;?">\s*<\/div>/gi
+        let match
+        while ((match = pageBreakRegex.exec(text)) !== null) {
+          const from = pos + match.index
+          const to = from + match[0].length
+          decorations.push(Decoration.inline(from, to, {
+            class: 'page-break-marker',
+            nodeName: 'span',
+          }))
+        }
+      })
+      return DecorationSet.create(state.doc, decorations)
+    },
+    handleKeyDown(view, event) {
+      if (event.key !== 'Backspace' && event.key !== 'Delete') return false
+
+      const { state } = view
+      const { from, to } = state.selection
+
+      // Only handle when cursor is collapsed (no selection)
+      if (from !== to) return false
+
+      const pageBreakRegex = /<div\s+style="page-break-(?:after|before):\s*always;?">\s*<\/div>/g
+
+      // For Backspace: check if cursor is right after a page break
+      if (event.key === 'Backspace' && from > 0) {
+        let foundPageBreak = false
+        let deleteFrom = 0
+        let deleteTo = 0
+
+        state.doc.descendants((node, pos) => {
+          if (foundPageBreak || !node.isText) return
+          const text = node.text || ''
+          const nodeEnd = pos + text.length
+
+          // Check if cursor is within or right after this text node
+          if (from > pos && from <= nodeEnd) {
+            const offsetInNode = from - pos
+            const textBefore = text.slice(0, offsetInNode)
+
+            // Find all page break matches
+            const matches = Array.from(textBefore.matchAll(pageBreakRegex))
+            if (matches.length > 0) {
+              const lastMatch = matches[matches.length - 1]
+              const matchEnd = lastMatch.index! + lastMatch[0].length
+
+              // If cursor is right after the page break
+              if (matchEnd === offsetInNode) {
+                deleteFrom = pos + lastMatch.index!
+                deleteTo = pos + matchEnd
+                foundPageBreak = true
+              }
+            }
+          }
+        })
+
+        if (foundPageBreak) {
+          const tr = state.tr.delete(deleteFrom, deleteTo)
+          view.dispatch(tr)
+          return true
+        }
+      }
+
+      // For Delete: check if cursor is right before a page break
+      if (event.key === 'Delete') {
+        let foundPageBreak = false
+        let deleteFrom = 0
+        let deleteTo = 0
+
+        state.doc.descendants((node, pos) => {
+          if (foundPageBreak || !node.isText) return
+          const text = node.text || ''
+          const nodeEnd = pos + text.length
+
+          // Check if cursor is within this text node
+          if (from >= pos && from < nodeEnd) {
+            const offsetInNode = from - pos
+            const textAfter = text.slice(offsetInNode)
+
+            // Check if page break starts right at cursor
+            const match = textAfter.match(pageBreakRegex)
+            if (match && match.index === 0) {
+              deleteFrom = from
+              deleteTo = from + match[0].length
+              foundPageBreak = true
+            }
+          }
+        })
+
+        if (foundPageBreak) {
+          const tr = state.tr.delete(deleteFrom, deleteTo)
+          view.dispatch(tr)
+          return true
+        }
+      }
+
+      return false
+    },
+  },
+}))
+
 const githubAlerts = (editor: { use: (plugin: typeof githubAlertPlugin) => unknown }) => {
   editor.use(githubAlertPlugin)
+}
+
+const pageBreakDecorator = (editor: { use: (plugin: typeof pageBreakPlugin) => unknown }) => {
+  editor.use(pageBreakPlugin)
 }
 
 function onEditorClick(event: MouseEvent) {
@@ -91,6 +205,7 @@ useEditor((root) => {
     },
   })
   editor.addFeature(githubAlerts)
+  editor.addFeature(pageBreakDecorator)
 
   editor.on((listener) => {
     listener.markdownUpdated((_ctx, markdown, previous) => {
@@ -233,7 +348,8 @@ useEditor((root) => {
   mask-repeat: no-repeat;
 }
 
-.milkdown .ProseMirror span[data-type="html"][data-value*="page-break-after"][data-value*="always"] {
+.milkdown .ProseMirror span[data-type="html"][data-value*="page-break-after"][data-value*="always"],
+.milkdown .ProseMirror .page-break-marker {
   display: block;
   width: 100%;
   height: 1.5rem;
@@ -245,7 +361,8 @@ useEditor((root) => {
   position: relative;
 }
 
-.milkdown .ProseMirror span[data-type="html"][data-value*="page-break-after"][data-value*="always"]::after {
+.milkdown .ProseMirror span[data-type="html"][data-value*="page-break-after"][data-value*="always"]::after,
+.milkdown .ProseMirror .page-break-marker::after {
   content: "page break";
   position: absolute;
   top: -0.7rem;

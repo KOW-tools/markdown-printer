@@ -147,7 +147,7 @@ const showAiSettings = ref(false)
 const llmEnabled = ref(false)
 const llmConnected = ref(false)
 const llmModel = ref('')
-const editorMode = ref<'raw' | 'milkdown'>('raw')
+const editorMode = ref<'raw' | 'milkdown'>('milkdown')
 
 const isNewTab = computed(() => {
   if (!activeTabId.value) return false

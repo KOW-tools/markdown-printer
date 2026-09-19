@@ -698,11 +698,33 @@ function refreshActiveFormats(_view: any, actionType: string) {
   }
 }
 
+// Enhanced insertText that works with both editors
+function insertTextUnified(text: string) {
+  if (props.editorMode === 'milkdown' && milkdownEditor.value) {
+    // For Milkdown, insert directly at cursor position in ProseMirror
+    // The page break plugin will handle the decoration
+    const crepe = milkdownEditor.value
+    crepe.editor.action((ctx: any) => {
+      const view = ctx.get(editorViewCtx)
+      const { state } = view
+      const { from, to } = state.selection
+
+      // Insert text directly at cursor position
+      const tr = state.tr.insertText(text, from, to)
+      view.dispatch(tr)
+      view.focus()
+    })
+  } else {
+    // Use CodeMirror's insertText
+    insertText(text)
+  }
+}
+
 // Expose methods to parent
 defineExpose({
   undo,
   redo,
-  insertText,
+  insertText: insertTextUnified,
   scrollToLine,
   focus,
   editorView,
