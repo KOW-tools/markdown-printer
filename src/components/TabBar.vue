@@ -20,9 +20,7 @@
       </Button>
     </div>
     <Button severity="secondary" text size="small" class="icon-btn" @click="toggleTheme" :title="themeLabel">
-      <Sun v-if="themeMode === 'light'" :size="16" />
-      <Moon v-else-if="themeMode === 'dark'" :size="16" />
-      <Monitor v-else :size="14" />
+      <MorphIcon :icon="currentThemeIcon" :size="16" />
     </Button>
     <Button severity="secondary" text size="small" class="icon-btn" @click="showAbout = true" title="About">
       <Info :size="14" />
@@ -55,7 +53,9 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { Tab } from '../utils/types'
 import TabItem from './TabItem.vue'
-import { Plus, Sun, Moon, Monitor, Info, ExternalLink, Shield } from '@lucide/vue'
+import { MorphIcon } from 'morphicons/vue'
+import { Plus, Info, ExternalLink, Shield } from '@lucide/vue'
+import { Sun, Moon, Monitor } from 'lucide'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import faviconUrl from '/favicon.svg?url'
@@ -89,6 +89,12 @@ const themeLabel = computed(() => {
   if (themeMode.value === 'light') return 'Light mode'
   if (themeMode.value === 'dark') return 'Dark mode'
   return 'System theme'
+})
+
+const currentThemeIcon = computed(() => {
+  if (themeMode.value === 'light') return Sun
+  if (themeMode.value === 'dark') return Moon
+  return Monitor
 })
 
 function applyTheme(mode: 'light' | 'dark' | 'system') {

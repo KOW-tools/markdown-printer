@@ -10,8 +10,7 @@
         </Button>
         <span class="separator"></span>
         <Button severity="info" text size="small" @click="$emit('update:editorMode', editorMode === 'raw' ? 'milkdown' : 'raw')" :title="editorMode === 'raw' ? 'Switch to Milkdown editor' : 'Switch to raw editor'">
-          <FilePenLine v-if="editorMode === 'raw'" :size="16" />
-          <Code2 v-else :size="16" />
+          <MorphIcon :icon="editorMode === 'raw' ? FilePenLine : Code2" :size="16" />
         </Button>
         <span class="separator"></span>
         <Button severity="info" text size="small" @click="$emit('insert-page-break')" title="Insert page break">
@@ -25,8 +24,7 @@
           @click="$emit('update:rtl', !rtl)"
           :title="rtl ? 'Switch to LTR' : 'Switch to RTL'"
         >
-          <TextAlignEnd v-if="rtl" :size="16" />
-          <TextAlignStart v-else :size="16" />
+          <MorphIcon :icon="rtl ? TextAlignEnd : TextAlignStart" :size="16" />
         </Button>
         <Button
           :severity="softWrap ? 'info' : 'contrast'"
@@ -59,8 +57,7 @@
           @click="$emit('update:orientation', orientation === 'portrait' ? 'landscape' : 'portrait')"
           :title="orientation === 'portrait' ? 'Switch to Landscape' : 'Switch to Portrait'"
         >
-          <RectangleVertical v-if="orientation === 'portrait'" :size="16" />
-          <RectangleHorizontal v-else :size="16" />
+          <MorphIcon :icon="orientation === 'portrait' ? RectangleVertical : RectangleHorizontal" :size="16" />
         </Button>
 
         <span class="separator"></span>
@@ -129,7 +126,9 @@ import Button from 'primevue/button'
 import Slider from 'primevue/slider'
 import type { MarginConfig, ViewMode } from '../utils/types'
 import { PAGE_SIZES, getContentScaleRange } from '../utils/constants'
-import { Undo2, Redo2, TextAlignStart, TextAlignEnd, RectangleVertical, RectangleHorizontal, StickyNotePlus, WrapText, Plus, Minus, RotateCcw, FilePenLine, Code2 } from '@lucide/vue'
+import { Undo2, Redo2, StickyNotePlus, WrapText, Plus, Minus, RotateCcw } from '@lucide/vue'
+import { TextAlignStart, TextAlignEnd, RectangleVertical, RectangleHorizontal, FilePenLine, Code2 } from 'lucide'
+import { MorphIcon } from 'morphicons/vue'
 import MarginPicker from './MarginPicker.vue'
 import PageSizeSelector from './PageSizeSelector.vue'
 import FontPicker from './FontPicker.vue'
